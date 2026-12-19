@@ -1,0 +1,23 @@
+# Serve pipeline outputs:
+#   - TiTiler map tiles for the COGs:  http://localhost:8000/cog/viewer
+#       e.g. /cog/tiles/WebMercatorQuad/{z}/{x}/{y}?url=/data/dixie_2021/dnbr.tif&rescale=-0.2,1&colormap_name=rdylgn_r
+#   - Streamlit dashboard:            http://localhost:8501
+services:
+  titiler:
+    image: ghcr.io/developmentseed/titiler:0.18.0
+    environment:
+      - PORT=8000
+      - WORKERS_PER_CORE=1
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./outputs:/data:ro
+
+  dashboard:
+    image: python:3.12-slim
+    working_dir: /app
+    command: sh -c "pip install -q -e '.[app]' && streamlit run app/streamlit_app.py --server.address 0.0.0.0"
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./:/app
