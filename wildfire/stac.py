@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import defaultdict
+from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
@@ -162,3 +164,40 @@ def check_valid(ds: xr.Dataset, label: str, band: str = "B8A") -> float:
         raise RuntimeError(f"{label} composite only {frac:.0%} valid (< {need:.0%}): reads failed or "
                            "the window is too cloudy. Check connectivity and rerun.")
     return frac
+
+
+def cached_composite(items: list, bbox: list[float], resolution: int, epsg: int,
+                     cache_dir: str | Path = "cache/composites") -> xr.Dataset:
+    """:func:`composite` computed once and stored as one compressed GeoTIFF per band.
+
+    The key covers scene IDs, extent, resolution and CRS, so any change in the inputs
+    produces a new entry. The entry is written to a temporary folder and renamed only
+    when complete, so an interrupted run never leaves a half-written cache behind.
+    A 20 m composite of a large fire takes ~30 min to download.
+    """
+    import json
+    import shutil
+
+    key = "|".join(sorted(i.id for i in items)) + f"|{bbox}|{resolution}|{epsg}"
+    path = Path(cache_dir) / f"s2_{resolution}m_{hashlib.sha1(key.encode()).hexdigest()[:16]}"
+    if (path / "attrs.json").exists():
+        attrs = json.loads((path / "attrs.json").read_text())
+        ds = xr.Dataset({v: rioxarray.open_rasterio(path / f"{v}.tif", masked=False).squeeze("band", drop=True).load()
+                         for v in attrs.pop("_vars")})
+        ds["valid_count"] = ds["valid_count"].astype("int16")
+        ds.attrs.update(attrs)
+        return ds.rio.write_crs(f"EPSG:{epsg}")
+    ds = composite(items, bbox, resolution, epsg).compute()
+    check_valid(ds, "composite")  # never cache a broken composite
+    tmp = path.with_name(path.name + ".tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    for v in ds.data_vars:
+        ds[v].astype("float32").rio.write_crs(f"EPSG:{epsg}").rio.to_raster(
+            tmp / f"{v}.tif", compress="DEFLATE", predictor=3, tiled=True)
+    (tmp / "attrs.json").write_text(json.dumps({**ds.attrs, "_vars": list(ds.data_vars)}))
+    shutil.rmtree(path, ignore_errors=True)
+    tmp.rename(path)
+    return ds
+
+

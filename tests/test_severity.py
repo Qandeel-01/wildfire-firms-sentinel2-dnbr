@@ -56,3 +56,18 @@ def test_pixel_area_requires_projected_crs():
     da = grid(np.zeros((2, 2), "float32")).rio.write_crs(4326)
     with pytest.raises(ValueError):
         severity.pixel_area_ha(da)
+
+
+def test_water_mask_flags_water_in_either_period():
+    # pixel 0: land both dates; 1: water pre only (lake dried); 2: water post only
+    pre = xr.Dataset({"B03": grid(np.array([[0.05, 0.08, 0.05]], "float32")),
+                      "B8A": grid(np.array([[0.30, 0.02, 0.30]], "float32"))})
+    post = xr.Dataset({"B03": grid(np.array([[0.05, 0.30, 0.08]], "float32")),
+                       "B8A": grid(np.array([[0.30, 0.35, 0.02]], "float32"))})
+    assert severity.water_mask(pre, post).values[0].tolist() == [False, True, True]
+
+
+def test_nonvegetated_mask():
+    pre = xr.Dataset({"B04": grid(np.array([[0.05, 0.30]], "float32")),
+                      "B8A": grid(np.array([[0.40, 0.32]], "float32"))})  # NDVI 0.78 vs 0.03
+    assert severity.nonvegetated_mask(pre).values[0].tolist() == [False, True]

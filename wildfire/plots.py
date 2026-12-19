@@ -117,6 +117,7 @@ def severity_map(classes: xr.DataArray, perimeter, title: str, path=None):
     ax.imshow(data, cmap=SEV_CMAP, norm=SEV_NORM, extent=_extent(classes), interpolation="nearest")
     _outline(ax, perimeter, classes.rio.crs, label="Reference perimeter")
     handles = [Patch(color=c, label=n) for c, n in zip(CLASS_COLORS, CLASS_NAMES, strict=True)]
+    handles.append(Patch(facecolor="white", edgecolor="0.6", label="Masked (water / non-vegetated)"))
     handles.append(Patch(facecolor="none", edgecolor="black", label="NIFC perimeter"))
     ax.legend(handles=handles, loc="lower right", fontsize=8, framealpha=0.9, title="dNBR severity")
     _cartography(ax)
