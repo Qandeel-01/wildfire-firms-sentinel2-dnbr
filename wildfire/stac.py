@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import planetary_computer
 import pystac_client
+import rioxarray  # noqa: F401  (registers .rio)
 import xarray as xr
 from odc.stac import configure_rio
 from odc.stac import load as odc_load
@@ -23,11 +24,24 @@ BANDS = ["B02", "B03", "B04", "B8A", "B12"]
 # tile still fails, skip it (fail_on_error=False) so the median uses the other scenes.
 configure_rio(cloud_defaults=True, GDAL_HTTP_MAX_RETRY="6", GDAL_HTTP_RETRY_DELAY="2",
               GDAL_HTTP_TIMEOUT="60", GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES")
-LOAD_KW = {"fail_on_error": False, "groupby": "solar_day"}
 
 
 def catalog() -> pystac_client.Client:
-    return pystac_client.Client.open(STAC_URL, modifier=planetary_computer.sign_inplace)
+    """Unsigned client: asset URLs are signed lazily at read time (see ``_sign``)."""
+    return pystac_client.Client.open(STAC_URL)
+
+
+def _sign(url: str) -> str:
+    """Sign a blob URL when GDAL opens it.
+
+    Planetary Computer SAS tokens expire ~45 min after issue, but a 20 m composite of a
+    large fire can read for over an hour. Signing per read (planetary_computer caches the
+    token and refreshes it near expiry) keeps every read valid.
+    """
+    return planetary_computer.sign_url(url.split("?", 1)[0])
+
+
+LOAD_KW = {"fail_on_error": False, "groupby": "solar_day", "patch_url": _sign}
 
 
 def utm_epsg(bbox: list[float]) -> int:
@@ -77,10 +91,11 @@ def _offsets(ds: xr.Dataset, items: list) -> xr.DataArray:
 
 
 def composite(items: list, bbox: list[float], resolution: int = 20, epsg: int | None = None,
-              bands: list[str] | None = None, chunk: int = 2048) -> xr.Dataset:
+              bands: list[str] | None = None, chunk: int = 2048, min_valid: float = 0.5) -> xr.Dataset:
     """Cloud/shadow-masked median surface reflectance (0-1) on a common UTM grid.
 
-    Returns a lazy (dask) Dataset with the requested bands plus ``valid_count``.
+    Returns a lazy (dask) Dataset with the requested bands plus ``valid_count``. After
+    ``.compute()`` call :func:`check_valid` - read failures are skipped, not raised.
     """
     bands = bands or BANDS
     epsg = epsg or utm_epsg(bbox)
@@ -96,6 +111,7 @@ def composite(items: list, bbox: list[float], resolution: int = 20, epsg: int | 
         out[b] = refl.chunk({"time": -1}).median("time", skipna=True)
     res = xr.Dataset(out)
     res["valid_count"] = valid.sum("time").astype("int16")
+    res.attrs["min_valid_fraction"] = min_valid
     res = res.rio.write_crs(f"EPSG:{epsg}")
     res.attrs["n_scenes"] = int(ds.sizes["time"])
     res.attrs["scene_ids"] = ",".join(sorted(i.id for i in items))
@@ -129,6 +145,20 @@ def load_static(collection: str, asset: str, like: xr.DataArray, prefer_year: in
         before = [y for y in years if y < prefer_year]
         pick = before[-1] if before else years[0]
         items = [i for i in items if i.datetime and i.datetime.year == pick]
-    ds = odc_load(items, bands=[asset], geobox=like.odc.geobox, resampling=resampling, fail_on_error=False,
+    ds = odc_load(items, bands=[asset], geobox=like.odc.geobox, resampling=resampling, fail_on_error=False, patch_url=_sign,
                   chunks={"x": 2048, "y": 2048})
     return ds[asset].max("time") if collection == "esa-worldcover" else ds[asset].mean("time")
+
+
+def check_valid(ds: xr.Dataset, label: str, band: str = "B8A") -> float:
+    """Fraction of finite pixels; raise if below ``ds.attrs['min_valid_fraction']``.
+
+    Individual failed tile reads are tolerated (``fail_on_error=False``), so a network
+    outage would otherwise silently produce an empty composite.
+    """
+    frac = float(np.isfinite(ds[band].values).mean())
+    need = ds.attrs.get("min_valid_fraction", 0.5)
+    if frac < need:
+        raise RuntimeError(f"{label} composite only {frac:.0%} valid (< {need:.0%}): reads failed or "
+                           "the window is too cloudy. Check connectivity and rerun.")
+    return frac

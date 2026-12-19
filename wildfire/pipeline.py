@@ -121,8 +121,11 @@ def run(cfg: FireConfig) -> dict:
     log(f"compositing {len(pre_items)} pre + {len(post_items)} post scenes at {cfg.resolution} m (EPSG:{epsg})")
     pre = stac.composite(pre_items, cfg.bbox, cfg.resolution, epsg).compute()
     post = stac.composite(post_items, cfg.bbox, cfg.resolution, epsg).compute()
+    valid_pre, valid_post = stac.check_valid(pre, "pre-fire"), stac.check_valid(post, "post-fire")
+    log(f"composites valid: pre {valid_pre:.1%}, post {valid_post:.1%}")
     summary["imagery"] = {"pre_scenes": [i.id for i in pre_items], "post_scenes": [i.id for i in post_items],
-                          "epsg": epsg, "resolution_m": cfg.resolution, "shape": list(pre["B8A"].shape)}
+                          "epsg": epsg, "resolution_m": cfg.resolution, "shape": list(pre["B8A"].shape),
+                          "valid_fraction": {"pre": valid_pre, "post": valid_post}}
 
     # 4. severity -----------------------------------------------------------------------------
     nbr_pre, nbr_post = severity.nbr(pre), severity.nbr(post)

@@ -99,9 +99,9 @@ def burned_polygons(dnbr: xr.DataArray, threshold: float = 0.1, min_area_ha: flo
     shapes = [shapely.geometry.shape(geom) for geom, val in
               features.shapes(mask.astype("uint8"), mask=mask, transform=transform) if val == 1]
     polys = gpd.GeoDataFrame(geometry=shapes, crs=crs)
+    polys["area_ha"] = polys.area / 1e4 if len(polys) else []
     if polys.empty:
         return polys
-    polys["area_ha"] = polys.area / 1e4
     polys = polys[polys.area_ha >= min_area_ha]
     if hotspots is not None and len(hotspots):
         near = hotspots.to_crs(crs).buffer(hotspot_buffer_m).union_all()
