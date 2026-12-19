@@ -19,6 +19,37 @@ COG GeoTIFFs · GeoJSON · CSV · figures · REPORT.md ─► Streamlit dashboar
 **Case study:** Dixie Fire, California (2021), 963,309 acres (389,838 ha), at the time the largest
 single wildfire in California history.
 
+## Results at a glance
+
+<table>
+  <tr>
+    <td width="50%"><img src="images/03_severity_map.jpg" alt="Dixie Fire burn severity map from Sentinel-2 dNBR, NIFC perimeter in black"></td>
+    <td width="50%"><img src="images/07_progression.jpg" alt="Dixie Fire daily progression from FIRMS detections, coloured by date"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Burn severity</b> (Sentinel-2 dNBR, 20 m)<br>326,985 ha burned inside the NIFC perimeter, 68,765 ha high severity</td>
+    <td align="center"><b>Fire progression</b> (133,014 FIRMS detections)<br>Largest single-day growth ≈ 59,000 ha, 5 Aug 2021</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="images/04_rbr.jpg" alt="Relativized Burn Ratio map of the Dixie Fire"></td>
+    <td width="50%"><img src="images/09_recovery.png" alt="Median NBR per severity class for three years after the fire"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Relativized Burn Ratio</b><br>Severity normalised by pre-fire vegetation</td>
+    <td align="center"><b>Recovery</b> (2022 to 2025)<br>High severity regains 60% of lost NBR by year 3</td>
+  </tr>
+</table>
+
+| Metric | Value |
+|---|---|
+| Burned (Low or higher) inside the perimeter | **326,985 ha** (83.6% of the perimeter) |
+| High severity | **68,765 ha** (17.6%); 20% of tree cover vs 1.3% of grassland |
+| Agreement with the NIFC perimeter | precision **0.878**, recall **0.836**, F1 **0.857** |
+| Random forest vs dNBR threshold | F1 **0.877** vs 0.857 (spatial hold-out, 15.7 M pixels) |
+| Strongest weather link to daily growth | vapour-pressure deficit, Spearman ρ = **+0.61** |
+
+Full figures and tables: [Results](#results-dixie-fire-2021-20-m-extended-assessment).
+
 ---
 
 ## Quick start
@@ -86,6 +117,21 @@ Reproduce with `wildfire run configs/dixie_2021.yaml`. The first run takes about
 | Moderate-high | 87,543 | 22.4 |
 | **High** | **68,765** | **17.6** |
 | **Burned (Low or higher)** | **326,985** | **83.6** |
+
+<table>
+  <tr>
+    <td width="50%"><img src="images/06_area_by_class.png" alt="Bar chart of area by severity class inside the perimeter"></td>
+    <td width="50%"><img src="images/05_dnbr_histogram.png" alt="Histogram of dNBR inside the perimeter with class thresholds"></td>
+  </tr>
+  <tr>
+    <td align="center">Area by severity class inside the perimeter</td>
+    <td align="center">dNBR distribution inside the perimeter (dashed lines = class thresholds)</td>
+  </tr>
+</table>
+
+![Relativized Burn Ratio](images/04_rbr.jpg)
+
+> RBR (Parks et al. 2014) divides dNBR by pre-fire NBR + 1.001, so severity is comparable across vegetation types. The burn scar at the bottom-right, outside the perimeter, is the neighbouring Sugar Fire.
 
 Severity strongly follows fuel type. Tree cover makes up 87% of the area inside the perimeter (mean dNBR 0.42, **20% high severity**). Grassland has a mean dNBR of 0.13 and only 1.3% high severity.
 
