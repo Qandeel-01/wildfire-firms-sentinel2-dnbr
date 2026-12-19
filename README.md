@@ -63,7 +63,70 @@ Planetary Computer and needs no account.
 | ML baseline | Random forest on 10 spectral and index features vs the dNBR ≥ 0.1 threshold, scored on a **spatial checkerboard hold-out** (2 km blocks). |
 | Recovery | `recovery_years: N` builds same-season NBR composites for each year after the fire, reported per severity class. |
 
-<!-- RESULTS -->
+## Results: Dixie Fire 2021 (20 m, extended assessment)
+
+Reproduce with `wildfire run configs/dixie_2021.yaml`. The first run takes about 1 h (Sentinel-2 composites, then 3 years of recovery); reruns use the composite cache.
+
+![Dashboard](images/00_dashboard.jpg)
+
+### Burn severity
+
+![Burn severity map](images/03_severity_map.jpg)
+
+> Offset-corrected dNBR (offset −0.014), from pre-fire (30 May to 13 Jul 2021) and post-fire (30 May to 13 Jul 2022) median composites of 33 scenes each, 99.8% / 100% valid. Open water (NDWI > 0, 29,000 ha) and pre-fire non-vegetated land (NDVI < 0.15, 90,300 ha) are masked in white. Without the masks, Honey Lake (east), which dried from shallow water into a bright playa, was mapped as "high severity".
+
+**Area by class inside the NIFC perimeter:**
+
+| Class | Area (ha) | % |
+|---|---:|---:|
+| Enhanced regrowth | 3,429 | 0.9 |
+| Unburned | 60,604 | 15.5 |
+| Low | 91,866 | 23.5 |
+| Moderate-low | 78,810 | 20.2 |
+| Moderate-high | 87,543 | 22.4 |
+| **High** | **68,765** | **17.6** |
+| **Burned (Low or higher)** | **326,985** | **83.6** |
+
+Severity strongly follows fuel type. Tree cover makes up 87% of the area inside the perimeter (mean dNBR 0.42, **20% high severity**). Grassland has a mean dNBR of 0.13 and only 1.3% high severity.
+
+### Validation
+
+| Check | Result |
+|---|---|
+| Burned mask vs NIFC perimeter (pixel level) | precision **0.878**, recall **0.836**, F1 **0.857**, IoU 0.749, kappa 0.794 |
+| Random forest vs dNBR ≥ 0.1 (15.7 M held-out pixels, 2 km spatial blocks) | F1 **0.877** vs 0.857 (recall 0.880 vs 0.837 at equal precision). RBR (0.31), dNBR (0.24) and RdNBR (0.21) are the most important features |
+| Perimeter area | Polygon 402,054 ha (NIFC reports 389,838 ha). Recall below 1 is expected: the perimeter includes unburned islands |
+
+### Fire progression and weather
+
+![Daily detections](images/01_daily_detections.png)
+
+![Fire progression](images/07_progression.jpg)
+
+> 133,014 VIIRS and MODIS detections (14 Jul to 17 Oct) clustered into the Dixie event. A neighbouring fire already burning before ignition (the Sugar Fire, discovered 2 Jul) is excluded automatically. The largest single-day growth was about 59,000 ha on 5 Aug 2021 (UTC). That run destroyed Greenville on the evening of 4 Aug, local time.
+
+![Growth vs weather](images/08_growth_weather.png)
+
+Daily growth is driven by atmospheric dryness. Spearman ρ with daily growth: VPD **+0.61**, max temperature +0.59, minimum RH **−0.57**, precipitation −0.25, max wind +0.16.
+
+### Recovery
+
+![Recovery](images/09_recovery.png)
+
+| Share of lost NBR regained | Year 1 | Year 2 | Year 3 |
+|---|---:|---:|---:|
+| High | 18% | 44% | 60% |
+| Moderate-high | 17% | 38% | 53% |
+| Moderate-low | 13% | 22% | 37% |
+| Low | 15% | 7% | 20% |
+
+High-severity areas recover the most in relative terms. Shrubs and herbs resprout quickly where the conifer canopy was removed, which raises NBR without the forest coming back.
+
+### Before / after
+
+![Before and after](images/02_before_after.jpg)
+
+---
 
 ## Outputs (`outputs/<fire>/`)
 
