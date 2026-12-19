@@ -119,8 +119,8 @@ def run(cfg: FireConfig) -> dict:
     pre_items = stac.search(cfg.bbox, pre_w, cfg.max_cloud, cfg.max_scenes, cat)
     post_items = stac.search(cfg.bbox, post_w, cfg.max_cloud, cfg.max_scenes, cat)
     log(f"compositing {len(pre_items)} pre + {len(post_items)} post scenes at {cfg.resolution} m (EPSG:{epsg})")
-    pre = stac.composite(pre_items, cfg.bbox, cfg.resolution, epsg).compute()
-    post = stac.composite(post_items, cfg.bbox, cfg.resolution, epsg).compute()
+    pre = stac.cached_composite(pre_items, cfg.bbox, cfg.resolution, epsg)
+    post = stac.cached_composite(post_items, cfg.bbox, cfg.resolution, epsg)
     valid_pre, valid_post = stac.check_valid(pre, "pre-fire"), stac.check_valid(post, "post-fire")
     log(f"composites valid: pre {valid_pre:.1%}, post {valid_post:.1%}")
     summary["imagery"] = {"pre_scenes": [i.id for i in pre_items], "post_scenes": [i.id for i in post_items],
@@ -128,7 +128,14 @@ def run(cfg: FireConfig) -> dict:
                           "valid_fraction": {"pre": valid_pre, "post": valid_post}}
 
     # 4. severity -----------------------------------------------------------------------------
-    nbr_pre, nbr_post = severity.nbr(pre), severity.nbr(post)
+    px_ha = cfg.resolution**2 / 1e4
+    water = severity.water_mask(pre, post)
+    bare = severity.nonvegetated_mask(pre) & ~water
+    masked = water | bare
+    nbr_pre, nbr_post = severity.nbr(pre).where(~masked), severity.nbr(post).where(~masked)
+    water_ha, bare_ha = float(water.sum()) * px_ha, float(bare.sum()) * px_ha
+    log(f"masked {water_ha:,.0f} ha open water (NDWI > 0) and {bare_ha:,.0f} ha non-vegetated "
+        "(pre-fire NDVI < 0.15)")
     raw_dnbr = nbr_pre - nbr_post
     off = severity.offset(raw_dnbr, perim) if cfg.offset_correction else 0.0
     idx = severity.indices(nbr_pre, nbr_post, off)
@@ -141,7 +148,7 @@ def run(cfg: FireConfig) -> dict:
     table_in.to_csv(out / "area_by_class.csv", index=False)
     burned_ha = float(table_in[table_in["class"].isin([severity.CLASS_NAMES[i] for i in severity.BURNED_CLASSES])]
                       .area_ha.sum())
-    summary["severity"] = {"dnbr_offset": off, "scope": "inside reference perimeter" if inside is not None
+    summary["severity"] = {"dnbr_offset": off, "water_masked_ha": water_ha, "nonvegetated_masked_ha": bare_ha, "scope": "inside reference perimeter" if inside is not None
                            else "whole analysis extent",
                            "area_by_class_ha": dict(zip(table_in["class"], table_in.area_ha.round(1), strict=True)),
                            "burned_low_or_higher_ha": burned_ha,
