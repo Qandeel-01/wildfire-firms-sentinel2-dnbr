@@ -1,0 +1,27 @@
+name: Dixie 2021
+bbox:
+- -121.5774
+- 39.8332
+- -120.1515
+- 40.8114
+fire_start: '2021-07-14'
+fire_end: '2021-10-25'
+pre_window: null
+post_window: null
+assessment: extended
+resolution: 20
+max_cloud: 40.0
+max_scenes: 3
+perimeter: nifc
+nifc_incident: Dixie
+nifc_year: 2021
+mtbs_severity: null
+firms_sources:
+- VIIRS_SNPP
+- VIIRS_NOAA20
+- MODIS
+offset_correction: true
+recovery_years: 3
+drivers: true
+ml_baseline: true
+output_dir: outputs
